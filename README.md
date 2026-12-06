@@ -1,10 +1,10 @@
 # Generate a completion image for a work order
 
-The workflow begins with a deterministic dispatch rule wherein a work order attaining state `followUpRequested: true` triggers image generation as a side effect. From the client perspective, the TypeScript implementation posts `model: "auto"` to Infrai's OpenAI-compatible `baseURL`, after which the resulting asset is persisted to `generated/<work-order>.png`; such a pattern demands idempotent handling to prevent duplicate ledger entries in downstream audit trails.
+The command starts with a dispatch decision: a completed work order with `followUpRequested: true` gets a generated image. The TypeScript client sends `model: "auto"` through Infrai's OpenAI-compatible `baseURL`, then writes the returned image to `generated/<work-order>.png`.
 
 ## Run the decision test
 
-The test fixture composes `dispatchStatus: "complete"` with `followUpRequested: true`, asserting that the resolved classification equals `true`; conversely, a site-visited order or one lacking a follow-up token must resolve to `false` under the exactly-once evaluation contract.
+The input is `dispatchStatus: "complete"` plus `followUpRequested: true`; the expected result is `true`, while an on-site order or an order without a follow-up request is `false`.
 
 ```bash
 node --experimental-strip-types test/dispatch_status.test.ts
@@ -12,18 +12,18 @@ node --experimental-strip-types test/dispatch_status.test.ts
 
 ## Generate and store locally
 
-Environment configuration requires the secret to be exported in the shell session. The reference implementation authenticates with a single credential for the image call and places the produced artifact adjacent to other generated repository outputs, preserving a coherent audit location.
+Set the key in the shell. The example uses one credential for the image request and keeps the resulting artifact beside the repository's other generated files.
 
 ```bash
 export INFRAI_API_KEY="your-key"
 node --experimental-strip-types src/fieldservice_image.ts --generate
 ```
 
-The invocation is defined in `generateFollowUpImage`. It transmits the work-order identifier, site descriptor, and resolved fault within the prompt, validates the response payload, and writes a PNG to disk. On receipt of HTTP 429, the retry logic respects `Retry-After` if present and reuses the identical client-supplied request key for the write operation, thereby maintaining idempotency and satisfying reconciliation constraints under PCI-aligned compliance limits.
+The request is in `generateFollowUpImage`. It sends the work-order id, site, and resolved issue in the prompt, checks the response data, and saves a PNG. A retry after HTTP 429 honors `Retry-After` when supplied and uses the same client-supplied request key for the write.
 
 ## Shape of the workflow
 
-`WorkOrder` is intentionally minimal, comprising `id`, `site`, `issue`, `dispatchStatus`, and `followUpRequested`. The dispatch predicate is exported as a pure function so the test suite can exercise the decision logic without network dependency. The external API call is retained in the runnable path, ensuring the copyable integration pattern remains auditable for operators.
+`WorkOrder` is deliberately small: `id`, `site`, `issue`, `dispatchStatus`, and `followUpRequested`. The business rule is exported so the test exercises the decision itself. The API call remains in the executable path, which keeps the copyable pattern visible.
 
 ## License
 
@@ -31,12 +31,17 @@ MIT
 
 ## Before this ships: Fieldservice Followup Images
 
-The implementation remains deliberately lightweight; the following provisions are required prior to production deployment. The notes beneath apply to Fieldservice Followup Images.
+The code stays simple on purpose — here's what to set up before going live: The details below apply to Fieldservice Followup Images.
 
 **Account & key**
 
-**Fieldservice Followup Images:** A single key issued by the [Infrai console](https://infrai.cc) (Google/GitHub sign-in, **$2 sign-up credit**) authorizes every capability under one wallet and one bill, obviating the need for per-service credentials. Account, credit and limits: https://docs.infrai.cc.
+**Fieldservice Followup Images:** One key from the [Infrai console](https://infrai.cc) (Google/GitHub sign-in, **$2 sign-up credit**) covers every capability under one wallet and one bill. Account, credit and limits: https://docs.infrai.cc.
 
 **Fieldservice Followup Images: AI calls & cost**
-- **Fieldservice Followup Images:** The inference surface is OpenAI-compatible, meaning an existing OpenAI client can be retained; only `base_url="https://api.infrai.cc/v1"` must be set, and no proprietary SDK is required for a plain REST invocation from any language. `model:"auto"` routes to the best/cheapest live vendor; pin `"deepseek-chat"`/`"gpt-4o-mini"` when deterministic vendor selection is mandated by audit policy.
-- **Fieldservice Followup Images:** Each response enumerates cost and vendor in the extra `infrai` field alongside `X-Infrai-*` headers; select the least expensive model that meets correctness requirements and monitor `GET /v1/account/usage` to stay within reconciliation boundaries.
+- **Fieldservice Followup Images:** AI is OpenAI-compatible: keep your OpenAI client, just set `base_url="https://api.infrai.cc/v1"`. `model:"auto"` routes to the best/cheapest live vendor; pin `"deepseek-chat"`/`"gpt-4o-mini"` when you need to.
+- **Fieldservice Followup Images:** Every response carries cost/vendor in the extra `infrai` field + `X-Infrai-*` headers; pick the cheapest model that works and watch `GET /v1/account/usage`.
+
+## FAQ
+
+**Do I need anything besides `INFRAI_API_KEY`?**  
+No — `npx tsx` and the key. `src/fieldservice_image.ts` wraps `images.generations` in an ordinary HTTPS request, so there is no SDK to install or keep in sync. For a fieldservice image followup example that is the entire dependency story.
